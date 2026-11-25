@@ -6,11 +6,13 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
+import { ApiNotFoundResponse, ApiTags } from '@nestjs/swagger';
 import { CreateEventDto } from './dto/create-event.dto';
 import { Event } from './event.entity';
 import { EventsService } from './events.service';
 import { Seat } from './seat.entity';
 
+@ApiTags('events')
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
@@ -21,6 +23,7 @@ export class EventsController {
   }
 
   @Get(':id/seats')
+  @ApiNotFoundResponse({ description: 'Event not found' })
   findSeats(@Param('id', ParseUUIDPipe) id: string): Promise<Seat[]> {
     return this.eventsService.findSeats(id);
   }
