@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { databaseConfig } from './database/database.config';
+import { EventsModule } from './events/events.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { databaseConfig } from './database/database.config';
         synchronize: false,
       }),
     }),
+    EventsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
