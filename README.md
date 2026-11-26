@@ -45,10 +45,10 @@ Each one should take about a weekend. Do them in order.
 
 ### M0 — Skeleton (no Docker yet)
 
-- [ ] `nest new` app, Postgres running locally, TypeORM entities: `User`, `Event`, `Seat`, `Hold`, `Order`
-- [ ] REST endpoints: `GET /events`, `GET /events/:id/seats`, `POST /events` (admin)
-- [ ] Swagger at `/docs`, `ValidationPipe` + DTOs
-- [ ] Jest unit tests for the services
+- [X] `nest new` app, Postgres running locally, TypeORM entities: `User`, `Event`, `Seat`, `Hold`, `Order`
+- [X] REST endpoints: `GET /events`, `GET /events/:id/seats`, `POST /events` (admin)
+- [X] Swagger at `/docs`, `ValidationPipe` + DTOs
+- [X] Jest unit tests for the services
 
 **Prove it:** PUT vs PATCH? Which status code for invalid input, a duplicate, or a missing resource?
 
