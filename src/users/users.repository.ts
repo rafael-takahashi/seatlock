@@ -7,5 +7,5 @@ export interface NewUser {
 
 export abstract class UsersRepository {
   abstract findByEmail(email: string): Promise<User | null>;
-  abstract create(user: NewUser): Promise<User>;
+  abstract createIfEmailFree(user: NewUser): Promise<boolean>;
 }

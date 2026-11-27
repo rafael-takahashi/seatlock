@@ -16,7 +16,14 @@ export class TypeOrmUsersRepository extends UsersRepository {
     return this.users.findOneBy({ email });
   }
 
-  create(user: NewUser): Promise<User> {
-    return this.users.save(this.users.create(user));
+  async createIfEmailFree(user: NewUser): Promise<boolean> {
+    const result = await this.users
+      .createQueryBuilder()
+      .insert()
+      .values(user)
+      .orIgnore()
+      .returning('id')
+      .execute();
+    return (result.raw as unknown[]).length > 0;
   }
 }

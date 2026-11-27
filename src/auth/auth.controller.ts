@@ -1,10 +1,10 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
-  ApiConflictResponse,
+  ApiAcceptedResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { AuthService, PublicUser } from './auth.service';
+import { AuthService, TokenPair } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { SignupDto } from './dto/signup.dto';
 
@@ -14,15 +14,18 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('signup')
-  @ApiConflictResponse({ description: 'Email already registered' })
-  signup(@Body() dto: SignupDto): Promise<PublicUser> {
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse({
+    description: 'Same response whether or not the email is already taken',
+  })
+  signup(@Body() dto: SignupDto): Promise<void> {
     return this.authService.signup(dto);
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
-  login(@Body() dto: LoginDto): Promise<PublicUser> {
+  login(@Body() dto: LoginDto): Promise<TokenPair> {
     return this.authService.login(dto);
   }
 }
