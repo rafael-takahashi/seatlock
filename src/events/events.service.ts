@@ -19,11 +19,16 @@ export class EventsService {
     }));
   }
 
-  async findSeats(eventId: string): Promise<Seat[]> {
-    const event = await this.events.findById(eventId);
+  async findOne(id: string): Promise<Event> {
+    const event = await this.events.findById(id);
     if (!event) {
-      throw new NotFoundException(`Event ${eventId} not found`);
+      throw new NotFoundException(`Event ${id} not found`);
     }
+    return event;
+  }
+
+  async findSeats(eventId: string): Promise<Seat[]> {
+    await this.findOne(eventId);
     return this.events.findSeatsByEventId(eventId);
   }
 

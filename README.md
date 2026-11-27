@@ -68,8 +68,8 @@ after multi-stage? Record both numbers in `STORIES.md`.
 
 ### M2 — Auth & security
 
-- [ ] Sign-up/login with argon2 or bcrypt, a short-lived JWT access token plus a refresh token
-- [ ] Guards: `RolesGuard` (admin/user) **and** ownership checks (`GET /orders/:id` returns 404 or 403
+- [X] Sign-up/login with argon2 or bcrypt, a short-lived JWT access token plus a refresh token
+- [X] Guards: `RolesGuard` (admin/user) **and** ownership checks (`GET /orders/:id` returns 404 or 403
       for someone else's order, to prevent IDOR)
 - [ ] Rate-limit login (`@nestjs/throttler`), `helmet`, strict CORS
 - [ ] No secrets in the repo; `.env.example` only

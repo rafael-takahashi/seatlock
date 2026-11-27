@@ -36,6 +36,13 @@ export class EventsController {
   }
 
   @Public()
+  @Get(':id')
+  @ApiNotFoundResponse({ description: 'Event not found' })
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<Event> {
+    return this.eventsService.findOne(id);
+  }
+
+  @Public()
   @Get(':id/seats')
   @ApiNotFoundResponse({ description: 'Event not found' })
   findSeats(@Param('id', ParseUUIDPipe) id: string): Promise<Seat[]> {

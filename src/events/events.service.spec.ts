@@ -66,6 +66,23 @@ describe('EventsService', () => {
     });
   });
 
+  describe('findOne', () => {
+    it('returns an existing event', async () => {
+      repository.findById.mockResolvedValue(event);
+
+      await expect(service.findOne('event-1')).resolves.toBe(event);
+      expect(repository.findById.mock.calls).toEqual([['event-1']]);
+    });
+
+    it('throws NotFoundException when the event does not exist', async () => {
+      repository.findById.mockResolvedValue(null);
+
+      await expect(service.findOne('missing')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('findSeats', () => {
     it('returns the seats of an existing event', async () => {
       const seats = [{ id: 'seat-1' }] as Seat[];
