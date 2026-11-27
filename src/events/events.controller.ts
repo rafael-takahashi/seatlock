@@ -6,7 +6,13 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiNotFoundResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator';
 import { CreateEventDto } from './dto/create-event.dto';
 import { Event } from './event.entity';
 import { EventsService } from './events.service';
@@ -17,11 +23,13 @@ import { Seat } from './seat.entity';
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
+  @Public()
   @Get()
   findAll(): Promise<Event[]> {
     return this.eventsService.findAll();
   }
 
+  @Public()
   @Get(':id/seats')
   @ApiNotFoundResponse({ description: 'Event not found' })
   findSeats(@Param('id', ParseUUIDPipe) id: string): Promise<Seat[]> {
@@ -29,6 +37,8 @@ export class EventsController {
   }
 
   @Post()
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
   create(@Body() dto: CreateEventDto): Promise<Event> {
     return this.eventsService.create(dto);
   }

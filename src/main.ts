@@ -18,6 +18,7 @@ async function bootstrap() {
     .setTitle('seatlock')
     .setDescription('Event ticketing API')
     .setVersion('0.1')
+    .addBearerAuth()
     .build();
   const documentFactory = () => SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, documentFactory);
