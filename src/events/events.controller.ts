@@ -8,11 +8,14 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Public } from '../auth/public.decorator';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../users/user.entity';
 import { CreateEventDto } from './dto/create-event.dto';
 import { Event } from './event.entity';
 import { EventsService } from './events.service';
@@ -37,8 +40,10 @@ export class EventsController {
   }
 
   @Post()
+  @Roles(UserRole.ADMIN)
   @ApiBearerAuth()
   @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({ description: 'Requires the admin role' })
   create(@Body() dto: CreateEventDto): Promise<Event> {
     return this.eventsService.create(dto);
   }
