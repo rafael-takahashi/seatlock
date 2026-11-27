@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Cursor } from '../common/pagination/pagination';
 import { Event } from './event.entity';
 import { EventsRepository, NewEvent, NewSeat } from './events.repository';
 import { Seat } from './seat.entity';
@@ -14,8 +15,16 @@ export class TypeOrmEventsRepository extends EventsRepository {
     super();
   }
 
-  findAll(): Promise<Event[]> {
-    return this.events.find({ order: { startsAt: 'ASC' } });
+  findPage(take: number, after?: Cursor): Promise<Event[]> {
+    const query = this.events
+      .createQueryBuilder('e')
+      .orderBy('e.startsAt', 'ASC')
+      .addOrderBy('e.id', 'ASC')
+      .limit(take);
+    if (after) {
+      query.where('(e.startsAt, e.id) > (:at, :id)', after);
+    }
+    return query.getMany();
   }
 
   findById(id: string): Promise<Event | null> {

@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   JoinTable,
   ManyToMany,
@@ -19,6 +20,7 @@ export enum OrderStatus {
 }
 
 @Entity('orders')
+@Index(['userId', 'createdAt', 'id'])
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -59,6 +61,6 @@ export class Order {
   @Column({ type: 'varchar', nullable: true, unique: true })
   idempotencyKey: string | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreateDateColumn({ type: 'timestamptz', precision: 3 })
   createdAt: Date;
 }

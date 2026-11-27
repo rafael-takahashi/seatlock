@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -16,6 +17,8 @@ import {
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user.entity';
+import type { Page } from '../common/pagination/pagination';
+import { PaginationQueryDto } from '../common/pagination/pagination-query.dto';
 import { CreateEventDto } from './dto/create-event.dto';
 import { Event } from './event.entity';
 import { EventsService } from './events.service';
@@ -28,8 +31,8 @@ export class EventsController {
 
   @Public()
   @Get()
-  findAll(): Promise<Event[]> {
-    return this.eventsService.findAll();
+  findAll(@Query() query: PaginationQueryDto): Promise<Page<Event>> {
+    return this.eventsService.findAll(query);
   }
 
   @Public()

@@ -1,3 +1,4 @@
+import { Cursor } from '../common/pagination/pagination';
 import { Event } from './event.entity';
 import { Seat } from './seat.entity';
 
@@ -15,7 +16,7 @@ export interface NewSeat {
 }
 
 export abstract class EventsRepository {
-  abstract findAll(): Promise<Event[]>;
+  abstract findPage(take: number, after?: Cursor): Promise<Event[]>;
   abstract findById(id: string): Promise<Event | null>;
   abstract findSeatsByEventId(eventId: string): Promise<Seat[]>;
   abstract createWithSeats(event: NewEvent, seats: NewSeat[]): Promise<Event>;

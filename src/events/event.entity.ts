@@ -2,12 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   OneToMany,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { Seat } from './seat.entity';
 
 @Entity('events')
+@Index(['startsAt', 'id'])
 export class Event {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -21,7 +23,7 @@ export class Event {
   @Column()
   venue: string;
 
-  @Column({ type: 'timestamptz' })
+  @Column({ type: 'timestamptz', precision: 3 })
   startsAt: Date;
 
   @OneToMany(() => Seat, (seat) => seat.event)

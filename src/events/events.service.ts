@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { PaginationQueryDto } from '../common/pagination/pagination-query.dto';
+import { decodeCursor, Page, toPage } from '../common/pagination/pagination';
 import { CreateEventDto } from './dto/create-event.dto';
 import { Event } from './event.entity';
 import { EventsRepository, NewSeat } from './events.repository';
@@ -8,8 +10,13 @@ import { Seat } from './seat.entity';
 export class EventsService {
   constructor(private readonly events: EventsRepository) {}
 
-  findAll(): Promise<Event[]> {
-    return this.events.findAll();
+  async findAll({ limit, cursor }: PaginationQueryDto): Promise<Page<Event>> {
+    const after = cursor ? decodeCursor(cursor) : undefined;
+    const rows = await this.events.findPage(limit + 1, after);
+    return toPage(rows, limit, (event) => ({
+      at: event.startsAt,
+      id: event.id,
+    }));
   }
 
   async findSeats(eventId: string): Promise<Seat[]> {
