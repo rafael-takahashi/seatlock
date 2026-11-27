@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { RefreshToken } from './refresh-token.entity';
+import { IsNull, Repository } from 'typeorm';
+import { RefreshToken, RevokedReason } from './refresh-token.entity';
 import {
   NewRefreshToken,
   RefreshTokensRepository,
@@ -18,5 +18,31 @@ export class TypeOrmRefreshTokensRepository extends RefreshTokensRepository {
 
   async create(token: NewRefreshToken): Promise<void> {
     await this.tokens.insert(token);
+  }
+
+  findByHash(tokenHash: string): Promise<RefreshToken | null> {
+    return this.tokens.findOneBy({ tokenHash });
+  }
+
+  async revoke(id: string, reason: RevokedReason): Promise<boolean> {
+    const result = await this.tokens.update(
+      { id, revokedAt: IsNull() },
+      { revokedAt: new Date(), revokedReason: reason },
+    );
+    return (result.affected ?? 0) > 0;
+  }
+
+  async revokeByHash(tokenHash: string, reason: RevokedReason): Promise<void> {
+    await this.tokens.update(
+      { tokenHash, revokedAt: IsNull() },
+      { revokedAt: new Date(), revokedReason: reason },
+    );
+  }
+
+  async revokeFamily(familyId: string, reason: RevokedReason): Promise<void> {
+    await this.tokens.update(
+      { familyId, revokedAt: IsNull() },
+      { revokedAt: new Date(), revokedReason: reason },
+    );
   }
 }

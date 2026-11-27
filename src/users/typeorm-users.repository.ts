@@ -12,6 +12,10 @@ export class TypeOrmUsersRepository extends UsersRepository {
     super();
   }
 
+  findById(id: string): Promise<User | null> {
+    return this.users.findOneBy({ id });
+  }
+
   findByEmail(email: string): Promise<User | null> {
     return this.users.findOneBy({ email });
   }

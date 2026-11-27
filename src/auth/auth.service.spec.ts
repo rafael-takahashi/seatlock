@@ -6,9 +6,11 @@ import { UsersRepository } from '../users/users.repository';
 import {
   AccessTokenPayload,
   AuthService,
+  REFRESH_REUSE_GRACE_MS,
   REFRESH_TOKEN_TTL_MS,
   hashRefreshToken,
 } from './auth.service';
+import { RefreshToken, RevokedReason } from './refresh-token.entity';
 import { RefreshTokensRepository } from './refresh-tokens.repository';
 
 describe('AuthService', () => {
@@ -28,8 +30,18 @@ describe('AuthService', () => {
   });
 
   beforeEach(() => {
-    users = { findByEmail: jest.fn(), createIfEmailFree: jest.fn() };
-    refreshTokens = { create: jest.fn().mockResolvedValue(undefined) };
+    users = {
+      findById: jest.fn(),
+      findByEmail: jest.fn(),
+      createIfEmailFree: jest.fn(),
+    };
+    refreshTokens = {
+      create: jest.fn().mockResolvedValue(undefined),
+      findByHash: jest.fn(),
+      revoke: jest.fn(),
+      revokeByHash: jest.fn().mockResolvedValue(undefined),
+      revokeFamily: jest.fn().mockResolvedValue(undefined),
+    };
     signAsync = jest
       .fn<Promise<string>, [AccessTokenPayload]>()
       .mockResolvedValue('signed-access-token');
@@ -94,6 +106,7 @@ describe('AuthService', () => {
 
       const [stored] = refreshTokens.create.mock.calls[0];
       expect(stored.userId).toBe('user-1');
+      expect(stored.familyId).toEqual(expect.any(String));
       expect(stored.tokenHash).toBe(hashRefreshToken(refreshToken));
       expect(stored.tokenHash).not.toBe(refreshToken);
     });
@@ -128,6 +141,132 @@ describe('AuthService', () => {
       await expect(service.login(credentials)).rejects.toThrow(
         'Invalid email or password',
       );
+    });
+  });
+
+  describe('refresh', () => {
+    const presented = 'presented-refresh-token';
+
+    const storedToken = (overrides: Partial<RefreshToken> = {}) =>
+      ({
+        id: 'token-1',
+        userId: 'user-1',
+        familyId: 'family-1',
+        tokenHash: hashRefreshToken(presented),
+        expiresAt: new Date(Date.now() + 60_000),
+        revokedAt: null,
+        revokedReason: null,
+        createdAt: new Date(),
+        ...overrides,
+      }) as RefreshToken;
+
+    const rotatedAgo = (ms: number) =>
+      storedToken({
+        revokedAt: new Date(Date.now() - ms),
+        revokedReason: RevokedReason.ROTATED,
+      });
+
+    const expectRejected = async () => {
+      await expect(
+        service.refresh({ refreshToken: presented }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokens.create.mock.calls).toHaveLength(0);
+    };
+
+    beforeEach(async () => {
+      users.findById.mockResolvedValue(await userWith(credentials.password));
+    });
+
+    it('looks the token up by its hash', async () => {
+      refreshTokens.findByHash.mockResolvedValue(storedToken());
+      refreshTokens.revoke.mockResolvedValue(true);
+
+      await service.refresh({ refreshToken: presented });
+
+      expect(refreshTokens.findByHash.mock.calls[0][0]).toBe(
+        hashRefreshToken(presented),
+      );
+    });
+
+    it('rotates the token and keeps the new one in the same family', async () => {
+      refreshTokens.findByHash.mockResolvedValue(storedToken());
+      refreshTokens.revoke.mockResolvedValue(true);
+
+      const result = await service.refresh({ refreshToken: presented });
+
+      expect(refreshTokens.revoke.mock.calls[0]).toEqual([
+        'token-1',
+        RevokedReason.ROTATED,
+      ]);
+      expect(result.accessToken).toBe('signed-access-token');
+      expect(result.refreshToken).not.toBe(presented);
+      const [stored] = refreshTokens.create.mock.calls[0];
+      expect(stored.familyId).toBe('family-1');
+      expect(stored.tokenHash).toBe(hashRefreshToken(result.refreshToken));
+    });
+
+    it('rejects an unknown token', async () => {
+      refreshTokens.findByHash.mockResolvedValue(null);
+
+      await expectRejected();
+    });
+
+    it('rejects an expired token', async () => {
+      refreshTokens.findByHash.mockResolvedValue(
+        storedToken({ expiresAt: new Date(Date.now() - 1000) }),
+      );
+
+      await expectRejected();
+    });
+
+    it('revokes the family when a rotated token is replayed after the grace period', async () => {
+      refreshTokens.findByHash.mockResolvedValue(
+        rotatedAgo(REFRESH_REUSE_GRACE_MS + 1000),
+      );
+
+      await expectRejected();
+      expect(refreshTokens.revokeFamily.mock.calls[0]).toEqual([
+        'family-1',
+        RevokedReason.REUSE_DETECTED,
+      ]);
+    });
+
+    it('only rejects a rotated token replayed within the grace period', async () => {
+      refreshTokens.findByHash.mockResolvedValue(rotatedAgo(1000));
+
+      await expectRejected();
+      expect(refreshTokens.revokeFamily.mock.calls).toHaveLength(0);
+    });
+
+    it('only rejects a logged-out token', async () => {
+      refreshTokens.findByHash.mockResolvedValue(
+        storedToken({
+          revokedAt: new Date(Date.now() - REFRESH_REUSE_GRACE_MS * 10),
+          revokedReason: RevokedReason.LOGOUT,
+        }),
+      );
+
+      await expectRejected();
+      expect(refreshTokens.revokeFamily.mock.calls).toHaveLength(0);
+    });
+
+    it('only rejects the loser of a concurrent rotation', async () => {
+      refreshTokens.findByHash.mockResolvedValue(storedToken());
+      refreshTokens.revoke.mockResolvedValue(false);
+
+      await expectRejected();
+      expect(refreshTokens.revokeFamily.mock.calls).toHaveLength(0);
+    });
+  });
+
+  describe('logout', () => {
+    it('revokes the token by its hash with the logout reason', async () => {
+      await service.logout({ refreshToken: 'some-token' });
+
+      expect(refreshTokens.revokeByHash.mock.calls[0]).toEqual([
+        hashRefreshToken('some-token'),
+        RevokedReason.LOGOUT,
+      ]);
     });
   });
 });

@@ -54,11 +54,11 @@ Each one should take about a weekend. Do them in order.
 
 ### M1 — Docker, by hand
 
-- [ ] Multi-stage `Dockerfile` (builder → slim runtime, non-root user), with cache-friendly layer order
-- [ ] `docker-compose.yml`: `api`, `postgres`, `redis`, a named volume for Postgres, a healthcheck, and
+- [X] Multi-stage `Dockerfile` (builder → slim runtime, non-root user), with cache-friendly layer order
+- [X] `docker-compose.yml`: `api`, `postgres`, `redis`, a named volume for Postgres, a healthcheck, and
       `depends_on` with `condition: service_healthy`
-- [ ] The API connects through service names, with config from environment variables
-- [ ] `.dockerignore`
+- [X] The API connects through service names, with config from environment variables
+- [X] `.dockerignore`
 
 **Break it:** remove the volume and run `down`/`up`. Set a wrong `DATABASE_HOST`. Point the API at
 `localhost`. Debug each with `docker ps -a` and `docker compose logs`.

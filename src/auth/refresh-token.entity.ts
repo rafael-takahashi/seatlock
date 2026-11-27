@@ -9,6 +9,12 @@ import {
 } from 'typeorm';
 import { User } from '../users/user.entity';
 
+export enum RevokedReason {
+  ROTATED = 'rotated',
+  LOGOUT = 'logout',
+  REUSE_DETECTED = 'reuse_detected',
+}
+
 @Entity('refresh_tokens')
 export class RefreshToken {
   @PrimaryGeneratedColumn('uuid')
@@ -22,6 +28,10 @@ export class RefreshToken {
   @JoinColumn({ name: 'userId' })
   user: User;
 
+  @Index()
+  @Column({ type: 'uuid' })
+  familyId: string;
+
   @Column({ type: 'char', length: 64, unique: true })
   tokenHash: string;
 
@@ -30,6 +40,14 @@ export class RefreshToken {
 
   @Column({ type: 'timestamptz', nullable: true })
   revokedAt: Date | null;
+
+  @Column({
+    type: 'enum',
+    enum: RevokedReason,
+    enumName: 'refresh_token_revoked_reason',
+    nullable: true,
+  })
+  revokedReason: RevokedReason | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
