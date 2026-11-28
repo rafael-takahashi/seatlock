@@ -1,17 +1,19 @@
 import {
   CallHandler,
   ExecutionContext,
-  HttpException,
-  HttpStatus,
   Injectable,
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { Observable, tap } from 'rxjs';
-import { AccessTokenPayload } from '../../auth/auth.service';
-
-type LoggedRequest = Request & { user?: AccessTokenPayload };
+import {
+  LoggedRequest,
+  logByStatus,
+  REACHED_INTERCEPTOR,
+  requestLine,
+  statusOf,
+} from './request-log';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -25,6 +27,7 @@ export class LoggingInterceptor implements NestInterceptor {
     const request = http.getRequest<LoggedRequest>();
     const response = http.getResponse<Response>();
     const startedAt = performance.now();
+    request[REACHED_INTERCEPTOR] = true;
 
     return next.handle().pipe(
       tap({
@@ -36,23 +39,7 @@ export class LoggingInterceptor implements NestInterceptor {
   }
 
   private log(request: LoggedRequest, status: number, startedAt: number) {
-    const route = (request.route as { path?: string } | undefined)?.path;
     const durationMs = Math.round(performance.now() - startedAt);
-    const user = request.user ? ` user=${request.user.sub}` : '';
-    const line = `${request.method} ${route ?? request.path} ${status} ${durationMs}ms${user}`;
-
-    if (status >= 500) {
-      this.logger.error(line);
-    } else if (status >= 400) {
-      this.logger.warn(line);
-    } else {
-      this.logger.log(line);
-    }
+    logByStatus(this.logger, status, requestLine(request, status, durationMs));
   }
-}
-
-function statusOf(error: unknown): number {
-  return error instanceof HttpException
-    ? error.getStatus()
-    : HttpStatus.INTERNAL_SERVER_ERROR;
 }
