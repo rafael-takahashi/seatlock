@@ -1,7 +1,9 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { minutes, Throttle } from '@nestjs/throttler';
 import {
   ApiAcceptedResponse,
   ApiNoContentResponse,
+  ApiTooManyRequestsResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -13,11 +15,13 @@ import { Public } from './public.decorator';
 
 @Public()
 @ApiTags('auth')
+@ApiTooManyRequestsResponse({ description: 'Rate limit exceeded' })
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('signup')
+  @Throttle({ default: { limit: 5, ttl: minutes(1) } })
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiAcceptedResponse({
     description: 'Same response whether or not the email is already taken',
@@ -27,6 +31,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: minutes(1) } })
   @HttpCode(HttpStatus.OK)
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
   login(@Body() dto: LoginDto): Promise<TokenPair> {
@@ -34,6 +39,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Throttle({ default: { limit: 20, ttl: minutes(1) } })
   @HttpCode(HttpStatus.OK)
   @ApiUnauthorizedResponse({
     description: 'Unknown, expired or already used refresh token',

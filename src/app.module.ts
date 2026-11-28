@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { minutes, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { required } from './config/env';
 import { databaseConfig } from './database/database.config';
 import { EventsModule } from './events/events.module';
 import { OrdersModule } from './orders/orders.module';
@@ -18,11 +22,20 @@ import { OrdersModule } from './orders/orders.module';
         synchronize: false,
       }),
     }),
+    ThrottlerModule.forRootAsync({
+      useFactory: () => ({
+        throttlers: [{ name: 'default', ttl: minutes(1), limit: 100 }],
+        storage: new ThrottlerStorageRedisService({
+          host: required('REDIS_HOST'),
+          port: Number(required('REDIS_PORT')),
+        }),
+      }),
+    }),
     EventsModule,
     AuthModule,
     OrdersModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}
