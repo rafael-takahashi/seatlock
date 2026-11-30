@@ -11,7 +11,7 @@ describe('parseHoldStrategy', () => {
 
   it('rejects unknown strategies', () => {
     expect(() => parseHoldStrategy('optimistc')).toThrow(
-      'HOLD_STRATEGY must be one of pessimistic, got "optimistc"',
+      'HOLD_STRATEGY must be one of pessimistic, optimistic, got "optimistc"',
     );
   });
 });

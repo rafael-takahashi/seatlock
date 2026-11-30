@@ -2,17 +2,21 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Event } from '../../src/events/event.entity';
 import { Seat } from '../../src/events/seat.entity';
-import { HoldStrategy } from '../../src/holds/hold-strategy';
-import { TypeOrmHoldsRepository } from '../../src/holds/typeorm-holds.repository';
+import { HoldsRepository } from '../../src/holds/holds.repository';
+import { OptimisticHoldsRepository } from '../../src/holds/optimistic-holds.repository';
+import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
 import { User } from '../../src/users/user.entity';
 import { testDataSource } from './test-database';
 
 const PARALLEL_HOLDS = 50;
 const POOL_SIZE = 10;
 
-describe('Holds under concurrency', () => {
+describe.each([
+  ['pessimistic', PessimisticHoldsRepository],
+  ['optimistic', OptimisticHoldsRepository],
+])('%s holds under concurrency', (strategy, Repository) => {
   let dataSource: DataSource;
-  let repository: TypeOrmHoldsRepository;
+  let repository: HoldsRepository;
 
   beforeAll(async () => {
     dataSource = testDataSource();
@@ -22,10 +26,7 @@ describe('Holds under concurrency', () => {
         dataSource.query('SELECT pg_sleep(0.1)'),
       ),
     );
-    repository = new TypeOrmHoldsRepository(
-      dataSource,
-      HoldStrategy.PESSIMISTIC,
-    );
+    repository = new Repository(dataSource);
   });
 
   beforeEach(async () => {
@@ -106,7 +107,9 @@ describe('Holds under concurrency', () => {
     );
 
     const succeeded = results.filter((result) => result.ok).length;
-    console.log(`last seat: succeeded=${succeeded} of ${PARALLEL_HOLDS}`);
+    console.log(
+      `${strategy} last seat: succeeded=${succeeded} of ${PARALLEL_HOLDS}`,
+    );
     expect(succeeded).toBe(1);
     expect(await maxHoldsPerSeat(event.id)).toBe(1);
   });
@@ -132,7 +135,7 @@ describe('Holds under concurrency', () => {
       .filter((result) => result.status === 'rejected')
       .map((result) => String(result.reason));
     console.log(
-      `overlapping seats: errors=${errors.length} of ${PARALLEL_HOLDS}`,
+      `${strategy} overlapping seats: errors=${errors.length} of ${PARALLEL_HOLDS}`,
       errors.slice(0, 3),
     );
     expect(errors).toEqual([]);

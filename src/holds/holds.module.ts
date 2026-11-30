@@ -3,11 +3,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { optional } from '../config/env';
 import { Hold } from './hold.entity';
-import { parseHoldStrategy } from './hold-strategy';
+import { HoldStrategy, parseHoldStrategy } from './hold-strategy';
 import { HoldsController } from './holds.controller';
 import { HoldsRepository } from './holds.repository';
 import { HoldsService } from './holds.service';
-import { TypeOrmHoldsRepository } from './typeorm-holds.repository';
+import { OptimisticHoldsRepository } from './optimistic-holds.repository';
+import { PessimisticHoldsRepository } from './pessimistic-holds.repository';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Hold])],
@@ -18,10 +19,9 @@ import { TypeOrmHoldsRepository } from './typeorm-holds.repository';
       provide: HoldsRepository,
       inject: [DataSource],
       useFactory: (dataSource: DataSource) =>
-        new TypeOrmHoldsRepository(
-          dataSource,
-          parseHoldStrategy(optional('HOLD_STRATEGY')),
-        ),
+        parseHoldStrategy(optional('HOLD_STRATEGY')) === HoldStrategy.OPTIMISTIC
+          ? new OptimisticHoldsRepository(dataSource)
+          : new PessimisticHoldsRepository(dataSource),
     },
   ],
 })

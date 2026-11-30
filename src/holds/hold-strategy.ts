@@ -1,5 +1,6 @@
 export enum HoldStrategy {
   PESSIMISTIC = 'pessimistic',
+  OPTIMISTIC = 'optimistic',
 }
 
 export function parseHoldStrategy(value: string | undefined): HoldStrategy {

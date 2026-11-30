@@ -2,15 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { Seat, SeatStatus } from '../events/seat.entity';
 import { Hold } from './hold.entity';
-import { HoldStrategy } from './hold-strategy';
 import { HoldResult, HoldsRepository, NewHold } from './holds.repository';
 
 @Injectable()
-export class TypeOrmHoldsRepository extends HoldsRepository {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly strategy: HoldStrategy,
-  ) {
+export class PessimisticHoldsRepository extends HoldsRepository {
+  constructor(private readonly dataSource: DataSource) {
     super();
   }
 
@@ -19,10 +15,7 @@ export class TypeOrmHoldsRepository extends HoldsRepository {
       const seats = await manager.find(Seat, {
         where: { id: In(hold.seatIds), eventId: hold.eventId },
         order: { id: 'ASC' },
-        lock:
-          this.strategy === HoldStrategy.PESSIMISTIC
-            ? { mode: 'pessimistic_write' }
-            : undefined,
+        lock: { mode: 'pessimistic_write' },
       });
       if (seats.length !== hold.seatIds.length) {
         return { ok: false, reason: 'seats_not_found' };
@@ -38,13 +31,12 @@ export class TypeOrmHoldsRepository extends HoldsRepository {
         .whereInIds(hold.seatIds)
         .returning('*')
         .execute();
-      const heldSeats = update.raw as Seat[];
 
       const saved = await manager.save(
         manager.create(Hold, {
           userId: hold.userId,
           eventId: hold.eventId,
-          seats: heldSeats,
+          seats: update.raw as Seat[],
           expiresAt: hold.expiresAt,
         }),
       );

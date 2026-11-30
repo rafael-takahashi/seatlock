@@ -5,7 +5,6 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
   Unique,
-  VersionColumn,
 } from 'typeorm';
 import { Event } from './event.entity';
 
@@ -44,7 +43,4 @@ export class Seat {
     default: SeatStatus.AVAILABLE,
   })
   status: SeatStatus;
-
-  @VersionColumn()
-  version: number;
 }
