@@ -12,6 +12,7 @@ import { LoggingInterceptor } from './common/logging/logging.interceptor';
 import { required } from './config/env';
 import { databaseConfig } from './database/database.config';
 import { EventsModule } from './events/events.module';
+import { HoldsModule } from './holds/holds.module';
 import { OrdersModule } from './orders/orders.module';
 
 @Module({
@@ -37,6 +38,7 @@ import { OrdersModule } from './orders/orders.module';
     EventsModule,
     AuthModule,
     OrdersModule,
+    HoldsModule,
   ],
   controllers: [AppController],
   providers: [
