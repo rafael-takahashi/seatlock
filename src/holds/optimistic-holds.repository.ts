@@ -7,7 +7,7 @@ import { HoldResult, HoldsRepository, NewHold } from './holds.repository';
 export const MAX_HOLD_ATTEMPTS = 2;
 const DEADLOCK_DETECTED = '40P01';
 
-class SeatTaken extends Error {}
+class SeatsNotHeld extends Error {}
 
 function isDeadlock(error: unknown): boolean {
   return (
@@ -25,10 +25,10 @@ export class OptimisticHoldsRepository extends HoldsRepository {
   async holdSeats(hold: NewHold): Promise<HoldResult> {
     for (let attempt = 1; attempt <= MAX_HOLD_ATTEMPTS; attempt++) {
       try {
-        return await this.tryHold(hold);
+        return await this.attemptHold(hold);
       } catch (error) {
-        if (error instanceof SeatTaken) {
-          return this.whyNotHeld(hold);
+        if (error instanceof SeatsNotHeld) {
+          return this.failureReason(hold);
         }
         if (!isDeadlock(error)) {
           throw error;
@@ -38,7 +38,7 @@ export class OptimisticHoldsRepository extends HoldsRepository {
     return { ok: false, reason: 'seats_unavailable' };
   }
 
-  private tryHold(hold: NewHold): Promise<HoldResult> {
+  private attemptHold(hold: NewHold): Promise<HoldResult> {
     return this.dataSource.transaction(async (manager) => {
       const update = await manager
         .createQueryBuilder()
@@ -52,7 +52,7 @@ export class OptimisticHoldsRepository extends HoldsRepository {
         .returning('*')
         .execute();
       if (update.affected !== hold.seatIds.length) {
-        throw new SeatTaken();
+        throw new SeatsNotHeld();
       }
 
       const saved = await manager.save(
@@ -67,7 +67,7 @@ export class OptimisticHoldsRepository extends HoldsRepository {
     });
   }
 
-  private async whyNotHeld(hold: NewHold): Promise<HoldResult> {
+  private async failureReason(hold: NewHold): Promise<HoldResult> {
     const found = await this.dataSource.getRepository(Seat).countBy({
       id: In(hold.seatIds),
       eventId: hold.eventId,
