@@ -4,6 +4,7 @@ export class InitialSchema1795550399472 implements MigrationInterface {
   name = 'InitialSchema1795550399472';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
     await queryRunner.query(
       `CREATE TYPE "public"."seat_status" AS ENUM('available', 'held', 'sold')`,
     );

@@ -8,7 +8,7 @@ import {
   ManyToMany,
   ManyToOne,
   OneToOne,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
   Unique,
 } from 'typeorm';
 import { Event } from '../events/event.entity';
@@ -26,7 +26,7 @@ export enum OrderStatus {
 @Index(['userId', 'createdAt', 'id'])
 @Unique(['userId', 'idempotencyKey'])
 export class Order {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuidv7()' })
   id: string;
 
   @Column()

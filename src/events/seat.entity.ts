@@ -3,7 +3,7 @@ import {
   Entity,
   JoinColumn,
   ManyToOne,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
   Unique,
 } from 'typeorm';
 import { Event } from './event.entity';
@@ -17,7 +17,7 @@ export enum SeatStatus {
 @Entity('seats')
 @Unique(['eventId', 'row', 'number'])
 export class Seat {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuidv7()' })
   id: string;
 
   @Column()

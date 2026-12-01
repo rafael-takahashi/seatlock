@@ -7,7 +7,7 @@ import {
   JoinTable,
   ManyToMany,
   ManyToOne,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
 } from 'typeorm';
 import { Event } from '../events/event.entity';
 import { Seat } from '../events/seat.entity';
@@ -21,7 +21,7 @@ export enum HoldStatus {
 
 @Entity('holds')
 export class Hold {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuidv7()' })
   id: string;
 
   @Column()
