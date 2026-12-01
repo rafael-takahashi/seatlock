@@ -7,10 +7,13 @@ import {
   JoinTable,
   ManyToMany,
   ManyToOne,
+  OneToOne,
   PrimaryGeneratedColumn,
+  Unique,
 } from 'typeorm';
 import { Event } from '../events/event.entity';
 import { Seat } from '../events/seat.entity';
+import { Hold } from '../holds/hold.entity';
 import { User } from '../users/user.entity';
 
 export enum OrderStatus {
@@ -21,6 +24,7 @@ export enum OrderStatus {
 
 @Entity('orders')
 @Index(['userId', 'createdAt', 'id'])
+@Unique(['userId', 'idempotencyKey'])
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -38,6 +42,13 @@ export class Order {
   @ManyToOne(() => Event, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'eventId' })
   event: Event;
+
+  @Column()
+  holdId: string;
+
+  @OneToOne(() => Hold, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'holdId' })
+  hold: Hold;
 
   @ManyToMany(() => Seat)
   @JoinTable({
@@ -58,8 +69,8 @@ export class Order {
   })
   status: OrderStatus;
 
-  @Column({ type: 'varchar', nullable: true, unique: true })
-  idempotencyKey: string | null;
+  @Column({ type: 'varchar', length: 255 })
+  idempotencyKey: string;
 
   @CreateDateColumn({ type: 'timestamptz', precision: 3 })
   createdAt: Date;

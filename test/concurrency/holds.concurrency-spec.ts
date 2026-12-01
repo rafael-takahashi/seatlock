@@ -1,15 +1,16 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { Event } from '../../src/events/event.entity';
-import { Seat } from '../../src/events/seat.entity';
 import { HoldsRepository } from '../../src/holds/holds.repository';
 import { OptimisticHoldsRepository } from '../../src/holds/optimistic-holds.repository';
 import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
-import { User } from '../../src/users/user.entity';
-import { testDataSource } from './test-database';
+import {
+  connectWarm,
+  createEventWithSeats,
+  createUsers,
+  resetData,
+} from './fixtures';
 
 const PARALLEL_HOLDS = 50;
-const POOL_SIZE = 10;
 
 describe.each([
   ['pessimistic', PessimisticHoldsRepository],
@@ -19,51 +20,17 @@ describe.each([
   let repository: HoldsRepository;
 
   beforeAll(async () => {
-    dataSource = testDataSource();
-    await dataSource.initialize();
-    await Promise.all(
-      Array.from({ length: POOL_SIZE }, () =>
-        dataSource.query('SELECT pg_sleep(0.1)'),
-      ),
-    );
+    dataSource = await connectWarm();
     repository = new Repository(dataSource);
   });
 
   beforeEach(async () => {
-    await dataSource.query('TRUNCATE users, events CASCADE');
+    await resetData(dataSource);
   });
 
   afterAll(async () => {
     await dataSource.destroy();
   });
-
-  async function createEventWithSeats(
-    count: number,
-  ): Promise<{ event: Event; seats: Seat[] }> {
-    const event = await dataSource.getRepository(Event).save({
-      name: 'Concurrency',
-      venue: 'Arena',
-      startsAt: new Date('2027-01-01T20:00:00Z'),
-    });
-    const seats = await dataSource.getRepository(Seat).save(
-      Array.from({ length: count }, (_, i) => ({
-        eventId: event.id,
-        row: 'A',
-        number: i + 1,
-        priceCents: 1000,
-      })),
-    );
-    return { event, seats };
-  }
-
-  function createUsers(count: number): Promise<User[]> {
-    return dataSource.getRepository(User).save(
-      Array.from({ length: count }, () => ({
-        email: `${randomUUID()}@example.com`,
-        passwordHash: 'unused',
-      })),
-    );
-  }
 
   function shuffledSample<T>(items: T[], size: number): T[] {
     const copy = [...items];
@@ -91,8 +58,8 @@ describe.each([
     const {
       event,
       seats: [seat],
-    } = await createEventWithSeats(1);
-    const users = await createUsers(PARALLEL_HOLDS);
+    } = await createEventWithSeats(dataSource, 1);
+    const users = await createUsers(dataSource, PARALLEL_HOLDS);
     const expiresAt = new Date(Date.now() + 60_000);
 
     const results = await Promise.all(
@@ -115,8 +82,8 @@ describe.each([
   });
 
   it(`never deadlocks when ${PARALLEL_HOLDS} holds lock overlapping seats in different orders`, async () => {
-    const { event, seats } = await createEventWithSeats(20);
-    const users = await createUsers(PARALLEL_HOLDS);
+    const { event, seats } = await createEventWithSeats(dataSource, 20);
+    const users = await createUsers(dataSource, PARALLEL_HOLDS);
     const seatIds = seats.map((seat) => seat.id);
     const expiresAt = new Date(Date.now() + 60_000);
 

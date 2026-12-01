@@ -1,4 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { decodeCursor, encodeCursor } from '../common/pagination/pagination';
 import { Order } from './order.entity';
 import { OrdersRepository } from './orders.repository';
@@ -11,7 +15,12 @@ describe('OrdersService', () => {
   const order = { id: 'order-1', userId: 'ana' } as Order;
 
   beforeEach(() => {
-    repository = { findPageByUser: jest.fn(), findByIdForUser: jest.fn() };
+    repository = {
+      findPageByUser: jest.fn(),
+      findByIdForUser: jest.fn(),
+      findByIdempotencyKey: jest.fn(),
+      createFromHold: jest.fn(),
+    };
     service = new OrdersService(repository);
   });
 
@@ -75,6 +84,64 @@ describe('OrdersService', () => {
       await expect(
         service.findMineById('order-1', 'bruno'),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('create', () => {
+    const dto = { holdId: 'hold-1' };
+    const key = 'key-1';
+    const created = { id: 'order-2', holdId: 'hold-1' } as Order;
+
+    it('converts the hold into an order without looking up the key', async () => {
+      repository.createFromHold.mockResolvedValue({ ok: true, order: created });
+
+      await expect(service.create('ana', dto, key)).resolves.toBe(created);
+      expect(repository.createFromHold.mock.calls[0]).toEqual([
+        { userId: 'ana', holdId: 'hold-1', idempotencyKey: key },
+      ]);
+      expect(repository.findByIdempotencyKey.mock.calls).toHaveLength(0);
+    });
+
+    it('returns the existing order when a retry finds the hold converted', async () => {
+      repository.createFromHold.mockResolvedValue({
+        ok: false,
+        reason: 'hold_not_active',
+      });
+      repository.findByIdempotencyKey.mockResolvedValue(created);
+
+      await expect(service.create('ana', dto, key)).resolves.toBe(created);
+      expect(repository.findByIdempotencyKey.mock.calls[0]).toEqual([
+        'ana',
+        key,
+      ]);
+    });
+
+    it('rejects a reused key for a different hold', async () => {
+      repository.createFromHold.mockResolvedValue({
+        ok: false,
+        reason: 'duplicate_key',
+      });
+      repository.findByIdempotencyKey.mockResolvedValue({
+        ...created,
+        holdId: 'hold-2',
+      });
+
+      await expect(service.create('ana', dto, key)).rejects.toBeInstanceOf(
+        UnprocessableEntityException,
+      );
+    });
+
+    it.each([
+      ['hold_not_found', NotFoundException],
+      ['hold_not_active', ConflictException],
+      ['duplicate_key', ConflictException],
+    ] as const)('maps %s to %p', async (reason, exception) => {
+      repository.findByIdempotencyKey.mockResolvedValue(null);
+      repository.createFromHold.mockResolvedValue({ ok: false, reason });
+
+      await expect(service.create('ana', dto, key)).rejects.toBeInstanceOf(
+        exception,
+      );
     });
   });
 });
