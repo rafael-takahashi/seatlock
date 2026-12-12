@@ -1,18 +1,27 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import { Hold } from './hold.entity';
+import { EXPIRE_HOLD, ExpireHoldData } from './hold-jobs';
 import { HoldsRepository } from './holds.repository';
 import { HOLD_TTL_MS, HoldsService } from './holds.service';
 
 describe('HoldsService', () => {
   let repository: jest.Mocked<HoldsRepository>;
+  let add: jest.Mock;
   let service: HoldsService;
 
   const dto = { seatIds: ['seat-1', 'seat-2'] };
-  const hold = { id: 'hold-1' } as Hold;
+  const hold = {
+    id: 'hold-1',
+    expiresAt: new Date(Date.now() + HOLD_TTL_MS),
+  } as Hold;
 
   beforeEach(() => {
     repository = { holdSeats: jest.fn() };
-    service = new HoldsService(repository);
+    add = jest.fn().mockResolvedValue(undefined);
+    service = new HoldsService(repository, {
+      add,
+    } as unknown as Queue<ExpireHoldData>);
   });
 
   it('holds the seats for the user with a ttl', async () => {
@@ -52,5 +61,41 @@ describe('HoldsService', () => {
     await expect(service.create('ana', 'event-1', dto)).rejects.toThrow(
       ConflictException,
     );
+  });
+
+  it('schedules the hold to expire when its ttl ends', async () => {
+    repository.holdSeats.mockResolvedValue({ ok: true, hold });
+
+    await service.create('ana', 'event-1', dto);
+
+    const [name, data, options] = add.mock.calls[0] as [
+      string,
+      ExpireHoldData,
+      { jobId: string; delay: number },
+    ];
+    expect(name).toBe(EXPIRE_HOLD);
+    expect(data).toEqual({ holdId: 'hold-1' });
+    expect(options.jobId).toBe('expire-hold-hold-1');
+    expect(options.delay).toBeGreaterThan(HOLD_TTL_MS - 1000);
+    expect(options.delay).toBeLessThanOrEqual(HOLD_TTL_MS);
+  });
+
+  it('still returns the hold when scheduling its expiry fails', async () => {
+    repository.holdSeats.mockResolvedValue({ ok: true, hold });
+    add.mockRejectedValue(new Error('redis down'));
+
+    await expect(service.create('ana', 'event-1', dto)).resolves.toBe(hold);
+  });
+
+  it('does not schedule anything when the hold fails', async () => {
+    repository.holdSeats.mockResolvedValue({
+      ok: false,
+      reason: 'seats_unavailable',
+    });
+
+    await expect(service.create('ana', 'event-1', dto)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(add.mock.calls).toHaveLength(0);
   });
 });

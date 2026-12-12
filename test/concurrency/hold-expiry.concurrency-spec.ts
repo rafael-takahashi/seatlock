@@ -1,0 +1,144 @@
+import { randomUUID } from 'node:crypto';
+import { DataSource } from 'typeorm';
+import { Hold } from '../../src/holds/hold.entity';
+import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
+import { TypeOrmHoldExpiryRepository } from '../../src/holds/typeorm-hold-expiry.repository';
+import { OrdersService } from '../../src/orders/orders.service';
+import { TypeOrmOrdersRepository } from '../../src/orders/typeorm-orders.repository';
+import { User } from '../../src/users/user.entity';
+import {
+  connectWarm,
+  createEventWithSeats,
+  createUsers,
+  resetData,
+} from './fixtures';
+
+const RACE_ROUNDS = 20;
+
+describe('Hold expiry', () => {
+  let dataSource: DataSource;
+  let expiry: TypeOrmHoldExpiryRepository;
+  let orders: OrdersService;
+  let user: User;
+
+  beforeAll(async () => {
+    dataSource = await connectWarm();
+    expiry = new TypeOrmHoldExpiryRepository(dataSource);
+    orders = new OrdersService(new TypeOrmOrdersRepository(dataSource));
+  });
+
+  beforeEach(async () => {
+    await resetData(dataSource);
+    [user] = await createUsers(dataSource, 1);
+  });
+
+  afterAll(async () => {
+    await dataSource.destroy();
+  });
+
+  async function createHold(): Promise<Hold> {
+    const { event, seats } = await createEventWithSeats(dataSource, 2);
+    const result = await new PessimisticHoldsRepository(dataSource).holdSeats({
+      userId: user.id,
+      eventId: event.id,
+      seatIds: seats.map((seat) => seat.id),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    if (!result.ok) {
+      throw new Error(`Could not hold seats: ${result.reason}`);
+    }
+    return result.hold;
+  }
+
+  async function stateOf(
+    holdId: string,
+  ): Promise<{ hold: string; seats: string[]; orders: number }> {
+    const [hold]: { status: string }[] = await dataSource.query(
+      'SELECT status FROM holds WHERE id = $1',
+      [holdId],
+    );
+    const seats: { status: string }[] = await dataSource.query(
+      'SELECT s.status FROM seats s JOIN hold_seats hs ON hs."seatId" = s.id WHERE hs."holdId" = $1 ORDER BY s.status',
+      [holdId],
+    );
+    const [{ count }]: { count: number }[] = await dataSource.query(
+      'SELECT count(*)::int AS count FROM orders WHERE "holdId" = $1',
+      [holdId],
+    );
+    return {
+      hold: hold.status,
+      seats: seats.map((seat) => seat.status),
+      orders: count,
+    };
+  }
+
+  it('expires an active hold and releases its seats', async () => {
+    const hold = await createHold();
+
+    await expect(expiry.expire(hold.id)).resolves.toBe(true);
+
+    expect(await stateOf(hold.id)).toEqual({
+      hold: 'expired',
+      seats: ['available', 'available'],
+      orders: 0,
+    });
+  });
+
+  it('does nothing when the same expiry runs again', async () => {
+    const hold = await createHold();
+    await expiry.expire(hold.id);
+
+    await expect(expiry.expire(hold.id)).resolves.toBe(false);
+
+    expect(await stateOf(hold.id)).toEqual({
+      hold: 'expired',
+      seats: ['available', 'available'],
+      orders: 0,
+    });
+  });
+
+  it('leaves a purchased hold and its sold seats alone', async () => {
+    const hold = await createHold();
+    await orders.create(user.id, { holdId: hold.id }, randomUUID());
+
+    await expect(expiry.expire(hold.id)).resolves.toBe(false);
+
+    expect(await stateOf(hold.id)).toEqual({
+      hold: 'converted',
+      seats: ['sold', 'sold'],
+      orders: 1,
+    });
+  });
+
+  it(`lets either the purchase or the expiry win a race, never both (${RACE_ROUNDS} rounds)`, async () => {
+    const outcomes = { purchased: 0, expired: 0 };
+
+    for (let round = 0; round < RACE_ROUNDS; round++) {
+      const hold = await createHold();
+      const purchase = () =>
+        orders.create(user.id, { holdId: hold.id }, randomUUID());
+      const expire = () => expiry.expire(hold.id);
+      await Promise.allSettled(
+        round % 2 === 0 ? [purchase(), expire()] : [expire(), purchase()],
+      );
+
+      const state = await stateOf(hold.id);
+      if (state.hold === 'converted') {
+        expect(state).toEqual({
+          hold: 'converted',
+          seats: ['sold', 'sold'],
+          orders: 1,
+        });
+        outcomes.purchased++;
+      } else {
+        expect(state).toEqual({
+          hold: 'expired',
+          seats: ['available', 'available'],
+          orders: 0,
+        });
+        outcomes.expired++;
+      }
+    }
+    console.log(`purchase vs expiry: ${JSON.stringify(outcomes)}`);
+  });
+});
