@@ -71,11 +71,11 @@ after multi-stage? Record both numbers in `STORIES.md`.
 - [X] Sign-up/login with argon2 or bcrypt, a short-lived JWT access token plus a refresh token
 - [X] Guards: `RolesGuard` (admin/user) **and** ownership checks (`GET /orders/:id` returns 404 or 403
       for someone else's order, to prevent IDOR)
-- [ ] Rate-limit login (`@nestjs/throttler`), `helmet`, strict CORS
-- [ ] No secrets in the repo; `.env.example` only
-- [ ] A timing/logging **interceptor**: logs method, route, status and duration of every request (the
+- [X] Rate-limit login (`@nestjs/throttler`), `helmet`, strict CORS
+- [X] No secrets in the repo; `.env.example` only
+- [X] A timing/logging **interceptor**: logs method, route, status and duration of every request (the
       only piece that sees the response)
-- [ ] A global **exception filter**: every error comes back in one standard format
+- [X] A global **exception filter**: every error comes back in one standard format
 
 **Break it:** try to read another user's order. Try SQL injection through a raw query you wrote on
 purpose, then fix it with parameters.
@@ -87,11 +87,11 @@ middleware?
 
 ### M3 — The concurrency core (your strength)
 
-- [ ] `POST /events/:id/holds` must never double-book a seat under concurrent requests
-- [ ] Implement it **twice**: pessimistic (`SELECT … FOR UPDATE`) and optimistic (`version` column +
+- [X] `POST /events/:id/holds` must never double-book a seat under concurrent requests
+- [X] Implement it **twice**: pessimistic (`SELECT … FOR UPDATE`) and optimistic (`version` column +
       retry). Keep both behind a flag.
-- [ ] Concurrency test suite against real Postgres: 50 parallel holds on the last seat → exactly 1 succeeds
-- [ ] `POST /orders` takes an `Idempotency-Key` header, so a retry never charges twice
+- [X] Concurrency test suite against real Postgres: 50 parallel holds on the last seat → exactly 1 succeeds
+- [X] `POST /orders` takes an `Idempotency-Key` header, so a retry never charges twice
 
 **Prove it:** when would you pick optimistic over pessimistic? How did you avoid deadlocks? How does
 this compare with the advisory locks you used at work?
