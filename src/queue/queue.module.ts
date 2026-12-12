@@ -4,6 +4,8 @@ import { redisConfig } from '../config/redis.config';
 import {
   COMPLETED_JOB_RETENTION,
   FAILED_JOB_RETENTION,
+  JOB_ATTEMPTS,
+  JOB_BACKOFF,
   QUEUES,
 } from './queues';
 
@@ -13,6 +15,8 @@ import {
       useFactory: () => ({
         connection: redisConfig(),
         defaultJobOptions: {
+          attempts: JOB_ATTEMPTS,
+          backoff: JOB_BACKOFF,
           removeOnComplete: COMPLETED_JOB_RETENTION,
           removeOnFail: FAILED_JOB_RETENTION,
         },

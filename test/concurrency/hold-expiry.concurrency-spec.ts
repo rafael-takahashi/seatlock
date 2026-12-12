@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
+import { Job } from 'bullmq';
+import { SWEEP_EXPIRED_HOLDS } from '../../src/holds/hold-jobs';
 import { Hold } from '../../src/holds/hold.entity';
+import { HoldsProcessor } from '../../src/holds/holds.processor';
 import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
 import { TypeOrmHoldExpiryRepository } from '../../src/holds/typeorm-hold-expiry.repository';
 import { OrdersService } from '../../src/orders/orders.service';
@@ -36,13 +39,13 @@ describe('Hold expiry', () => {
     await dataSource.destroy();
   });
 
-  async function createHold(): Promise<Hold> {
+  async function createHold(expiresInMs = 60_000): Promise<Hold> {
     const { event, seats } = await createEventWithSeats(dataSource, 2);
     const result = await new PessimisticHoldsRepository(dataSource).holdSeats({
       userId: user.id,
       eventId: event.id,
       seatIds: seats.map((seat) => seat.id),
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(Date.now() + expiresInMs),
     });
     if (!result.ok) {
       throw new Error(`Could not hold seats: ${result.reason}`);
@@ -140,5 +143,40 @@ describe('Hold expiry', () => {
       }
     }
     console.log(`purchase vs expiry: ${JSON.stringify(outcomes)}`);
+  });
+
+  it('sweeps only active holds that are past their expiry', async () => {
+    const overdue = [await createHold(-60_000), await createHold(-1_000)];
+    const notDue = await createHold(60_000);
+    const purchased = await createHold(60_000);
+    await orders.create(user.id, { holdId: purchased.id }, randomUUID());
+    await dataSource.query(
+      `UPDATE holds SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`,
+      [purchased.id],
+    );
+
+    const swept = await new HoldsProcessor(expiry).process({
+      name: SWEEP_EXPIRED_HOLDS,
+      data: {},
+    } as Job);
+
+    expect(swept).toBe(2);
+    for (const hold of overdue) {
+      expect(await stateOf(hold.id)).toEqual({
+        hold: 'expired',
+        seats: ['available', 'available'],
+        orders: 0,
+      });
+    }
+    expect(await stateOf(notDue.id)).toEqual({
+      hold: 'active',
+      seats: ['held', 'held'],
+      orders: 0,
+    });
+    expect(await stateOf(purchased.id)).toEqual({
+      hold: 'converted',
+      seats: ['sold', 'sold'],
+      orders: 1,
+    });
   });
 });

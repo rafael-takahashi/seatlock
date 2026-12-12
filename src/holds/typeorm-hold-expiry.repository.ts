@@ -10,6 +10,19 @@ export class TypeOrmHoldExpiryRepository extends HoldExpiryRepository {
     super();
   }
 
+  async findOverdueIds(limit: number): Promise<string[]> {
+    const rows = await this.dataSource
+      .getRepository(Hold)
+      .createQueryBuilder('h')
+      .select('h.id', 'id')
+      .where('h.status = :active', { active: HoldStatus.ACTIVE })
+      .andWhere('h.expiresAt <= now()')
+      .orderBy('h.expiresAt', 'ASC')
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
+  }
+
   expire(holdId: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
       const expired = await manager
