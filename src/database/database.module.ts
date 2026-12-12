@@ -7,7 +7,7 @@ import { databaseConfig } from './database.config';
     TypeOrmModule.forRootAsync({
       useFactory: () => ({
         ...databaseConfig(),
-        autoLoadEntities: true,
+        entities: [__dirname + '/../**/*.entity.{ts,js}'],
         synchronize: false,
       }),
     }),

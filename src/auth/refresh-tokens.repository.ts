@@ -16,4 +16,5 @@ export abstract class RefreshTokensRepository {
     reason: RevokedReason,
   ): Promise<void>;
   abstract revokeFamily(familyId: string, reason: RevokedReason): Promise<void>;
+  abstract deleteExpired(now: Date): Promise<number>;
 }

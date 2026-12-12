@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, LessThan, Repository } from 'typeorm';
 import { RefreshToken, RevokedReason } from './refresh-token.entity';
 import {
   NewRefreshToken,
@@ -44,5 +44,10 @@ export class TypeOrmRefreshTokensRepository extends RefreshTokensRepository {
       { familyId, revokedAt: IsNull() },
       { revokedAt: new Date(), revokedReason: reason },
     );
+  }
+
+  async deleteExpired(now: Date): Promise<number> {
+    const result = await this.tokens.delete({ expiresAt: LessThan(now) });
+    return result.affected ?? 0;
   }
 }

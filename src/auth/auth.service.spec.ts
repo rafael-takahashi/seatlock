@@ -41,6 +41,7 @@ describe('AuthService', () => {
       revoke: jest.fn(),
       revokeByHash: jest.fn().mockResolvedValue(undefined),
       revokeFamily: jest.fn().mockResolvedValue(undefined),
+      deleteExpired: jest.fn(),
     };
     signAsync = jest
       .fn<Promise<string>, [AccessTokenPayload]>()
