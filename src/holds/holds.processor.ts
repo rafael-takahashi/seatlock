@@ -41,17 +41,15 @@ export class HoldsProcessor extends WorkerHost {
 
   private async sweepOverdueHolds(): Promise<number> {
     let expired = 0;
-    for (;;) {
-      const holdIds = await this.expiry.findOverdueIds(SWEEP_BATCH_SIZE);
+    let holdIds: string[];
+    do {
+      holdIds = await this.expiry.findOverdueIds(SWEEP_BATCH_SIZE);
       for (const holdId of holdIds) {
         if (await this.expiry.expire(holdId)) {
           expired++;
         }
       }
-      if (holdIds.length < SWEEP_BATCH_SIZE) {
-        break;
-      }
-    }
+    } while (holdIds.length === SWEEP_BATCH_SIZE);
     this.logger.log(`Sweep expired ${expired} overdue holds`);
     return expired;
   }
