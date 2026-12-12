@@ -10,19 +10,6 @@ export class TypeOrmHoldExpiryRepository extends HoldExpiryRepository {
     super();
   }
 
-  async findOverdueIds(limit: number): Promise<string[]> {
-    const rows = await this.dataSource
-      .getRepository(Hold)
-      .createQueryBuilder('h')
-      .select('h.id', 'id')
-      .where('h.status = :active', { active: HoldStatus.ACTIVE })
-      .andWhere('h.expiresAt <= now()')
-      .orderBy('h.expiresAt', 'ASC')
-      .limit(limit)
-      .getRawMany<{ id: string }>();
-    return rows.map((row) => row.id);
-  }
-
   expire(holdId: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
       const expired = await manager
@@ -50,6 +37,46 @@ export class TypeOrmHoldExpiryRepository extends HoldExpiryRepository {
         throw new Error(`Hold ${holdId} owns seats that are not held`);
       }
       return true;
+    });
+  }
+
+  expireOverdue(limit: number): Promise<number> {
+    return this.dataSource.transaction(async (manager) => {
+      const [counts]: { holds: number; owned: number; released: number }[] =
+        await manager.query(
+          `
+          WITH expired AS (
+            UPDATE holds SET status = 'expired'
+            WHERE id IN (
+              SELECT id FROM holds
+              WHERE status = 'active' AND "expiresAt" <= now()
+              ORDER BY "expiresAt"
+              LIMIT $1
+              FOR UPDATE SKIP LOCKED
+            )
+            RETURNING id
+          ),
+          owned AS (
+            SELECT "seatId" FROM hold_seats WHERE "holdId" IN (SELECT id FROM expired)
+          ),
+          released AS (
+            UPDATE seats SET status = 'available'
+            WHERE id IN (SELECT "seatId" FROM owned) AND status = 'held'
+            RETURNING id
+          )
+          SELECT
+            (SELECT count(*) FROM expired)::int AS holds,
+            (SELECT count(*) FROM owned)::int AS owned,
+            (SELECT count(*) FROM released)::int AS released
+          `,
+          [limit],
+        );
+      if (counts.released !== counts.owned) {
+        throw new Error(
+          `Overdue holds owned ${counts.owned} seats but only ${counts.released} were held`,
+        );
+      }
+      return counts.holds;
     });
   }
 }

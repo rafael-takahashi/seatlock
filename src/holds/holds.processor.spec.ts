@@ -1,4 +1,4 @@
-import { Job } from 'bullmq';
+import { Job, Queue } from 'bullmq';
 import { HoldExpiryRepository } from './hold-expiry.repository';
 import {
   EXPIRE_HOLD,
@@ -8,16 +8,20 @@ import {
 import { HoldsProcessor } from './holds.processor';
 
 describe('HoldsProcessor', () => {
-  const findOverdueIds = jest.fn<Promise<string[]>, [number]>();
   const expire = jest.fn<Promise<boolean>, [string]>();
-  const repository: HoldExpiryRepository = { findOverdueIds, expire };
-  const processor = new HoldsProcessor(repository);
+  const expireOverdue = jest.fn<Promise<number>, [number]>();
+  const add = jest.fn();
+  const repository: HoldExpiryRepository = { expire, expireOverdue };
+  const processor = new HoldsProcessor(repository, {
+    add,
+  } as unknown as Queue);
 
   const job = (name: string, data: object = {}) => ({ name, data }) as Job;
 
   beforeEach(() => {
-    findOverdueIds.mockReset();
     expire.mockReset();
+    expireOverdue.mockReset();
+    add.mockReset();
   });
 
   it.each([true, false])(
@@ -32,25 +36,21 @@ describe('HoldsProcessor', () => {
     },
   );
 
-  it('sweeps overdue holds in batches until a batch comes back short', async () => {
-    const fullBatch = Array.from(
-      { length: SWEEP_BATCH_SIZE },
-      (_, i) => `hold-${i}`,
-    );
-    findOverdueIds
-      .mockResolvedValueOnce(fullBatch)
-      .mockResolvedValueOnce(['hold-last']);
-    expire.mockResolvedValue(true);
-    expire.mockResolvedValueOnce(false);
+  it('sweeps one batch and chains another sweep when the batch was full', async () => {
+    expireOverdue.mockResolvedValue(SWEEP_BATCH_SIZE);
 
     await expect(processor.process(job(SWEEP_EXPIRED_HOLDS))).resolves.toBe(
       SWEEP_BATCH_SIZE,
     );
-    expect(findOverdueIds.mock.calls).toEqual([
-      [SWEEP_BATCH_SIZE],
-      [SWEEP_BATCH_SIZE],
-    ]);
-    expect(expire.mock.calls).toHaveLength(SWEEP_BATCH_SIZE + 1);
+    expect(expireOverdue.mock.calls).toEqual([[SWEEP_BATCH_SIZE]]);
+    expect(add.mock.calls).toEqual([[SWEEP_EXPIRED_HOLDS, {}]]);
+  });
+
+  it('stops chaining when a batch comes back short', async () => {
+    expireOverdue.mockResolvedValue(3);
+
+    await expect(processor.process(job(SWEEP_EXPIRED_HOLDS))).resolves.toBe(3);
+    expect(add.mock.calls).toHaveLength(0);
   });
 
   it('rejects unknown job names', async () => {

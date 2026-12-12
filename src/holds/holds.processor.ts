@@ -1,6 +1,6 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { Job } from 'bullmq';
+import { Job, Queue } from 'bullmq';
 import { QUEUES } from '../queue/queues';
 import { HoldExpiryRepository } from './hold-expiry.repository';
 import {
@@ -14,7 +14,10 @@ import {
 export class HoldsProcessor extends WorkerHost {
   private readonly logger = new Logger(HoldsProcessor.name);
 
-  constructor(private readonly expiry: HoldExpiryRepository) {
+  constructor(
+    private readonly expiry: HoldExpiryRepository,
+    @InjectQueue(QUEUES.HOLDS) private readonly holdsQueue: Queue,
+  ) {
     super();
   }
 
@@ -40,17 +43,11 @@ export class HoldsProcessor extends WorkerHost {
   }
 
   private async sweepOverdueHolds(): Promise<number> {
-    let expired = 0;
-    let holdIds: string[];
-    do {
-      holdIds = await this.expiry.findOverdueIds(SWEEP_BATCH_SIZE);
-      for (const holdId of holdIds) {
-        if (await this.expiry.expire(holdId)) {
-          expired++;
-        }
-      }
-    } while (holdIds.length === SWEEP_BATCH_SIZE);
+    const expired = await this.expiry.expireOverdue(SWEEP_BATCH_SIZE);
     this.logger.log(`Sweep expired ${expired} overdue holds`);
+    if (expired === SWEEP_BATCH_SIZE) {
+      await this.holdsQueue.add(SWEEP_EXPIRED_HOLDS, {});
+    }
     return expired;
   }
 }

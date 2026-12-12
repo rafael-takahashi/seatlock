@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { Job } from 'bullmq';
+import { Job, Queue } from 'bullmq';
 import { SWEEP_EXPIRED_HOLDS } from '../../src/holds/hold-jobs';
 import { Hold } from '../../src/holds/hold.entity';
 import { HoldsProcessor } from '../../src/holds/holds.processor';
@@ -155,7 +155,9 @@ describe('Hold expiry', () => {
       [purchased.id],
     );
 
-    const swept = await new HoldsProcessor(expiry).process({
+    const swept = await new HoldsProcessor(expiry, {
+      add: jest.fn(),
+    } as unknown as Queue).process({
       name: SWEEP_EXPIRED_HOLDS,
       data: {},
     } as Job);
@@ -178,5 +180,40 @@ describe('Hold expiry', () => {
       seats: ['sold', 'sold'],
       orders: 1,
     });
+  });
+
+  it('expires overdue holds in batches of the given size', async () => {
+    await createHold(-3_000);
+    await createHold(-2_000);
+    await createHold(-1_000);
+
+    await expect(expiry.expireOverdue(2)).resolves.toBe(2);
+    await expect(expiry.expireOverdue(2)).resolves.toBe(1);
+    await expect(expiry.expireOverdue(2)).resolves.toBe(0);
+
+    const [{ held }]: { held: number }[] = await dataSource.query(
+      `SELECT count(*)::int AS held FROM seats WHERE status = 'held'`,
+    );
+    expect(held).toBe(0);
+  });
+
+  it(`expires each hold once when the sweep races its own job (${RACE_ROUNDS} rounds)`, async () => {
+    for (let round = 0; round < RACE_ROUNDS; round++) {
+      await resetData(dataSource);
+      [user] = await createUsers(dataSource, 1);
+      const hold = await createHold(-1_000);
+
+      const [single, swept] = await Promise.all([
+        expiry.expire(hold.id),
+        expiry.expireOverdue(10),
+      ]);
+
+      expect(Number(single) + swept).toBe(1);
+      expect(await stateOf(hold.id)).toEqual({
+        hold: 'expired',
+        seats: ['available', 'available'],
+        orders: 0,
+      });
+    }
   });
 });
