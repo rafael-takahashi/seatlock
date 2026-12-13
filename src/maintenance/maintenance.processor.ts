@@ -1,7 +1,8 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { RefreshTokensRepository } from '../auth/refresh-tokens.repository';
+import { logFailedAttempt } from '../queue/log-failed-attempt';
 import { QUEUES } from '../queue/queues';
 import { CLEANUP_REFRESH_TOKENS } from './maintenance.jobs';
 
@@ -20,5 +21,10 @@ export class MaintenanceProcessor extends WorkerHost {
     const deleted = await this.refreshTokens.deleteExpired(new Date());
     this.logger.log(`Deleted ${deleted} expired refresh tokens`);
     return deleted;
+  }
+
+  @OnWorkerEvent('failed')
+  onFailed(job: Job | undefined, error: Error): void {
+    logFailedAttempt(this.logger, job, error);
   }
 }

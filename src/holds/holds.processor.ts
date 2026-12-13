@@ -1,6 +1,12 @@
-import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import {
+  InjectQueue,
+  OnWorkerEvent,
+  Processor,
+  WorkerHost,
+} from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job, Queue } from 'bullmq';
+import { logFailedAttempt } from '../queue/log-failed-attempt';
 import { QUEUES } from '../queue/queues';
 import { HoldExpiryRepository } from './hold-expiry.repository';
 import {
@@ -30,6 +36,11 @@ export class HoldsProcessor extends WorkerHost {
       default:
         throw new Error(`Unknown holds job: ${job.name}`);
     }
+  }
+
+  @OnWorkerEvent('failed')
+  onFailed(job: Job | undefined, error: Error): void {
+    logFailedAttempt(this.logger, job, error);
   }
 
   private async expireHold(holdId: string): Promise<boolean> {

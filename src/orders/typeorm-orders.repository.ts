@@ -99,7 +99,7 @@ export class TypeOrmOrdersRepository extends OrdersRepository {
         }
         const seats = sold.raw as Seat[];
 
-        return manager.save(
+        const created = await manager.save(
           manager.create(Order, {
             userId: order.userId,
             eventId: hold.eventId,
@@ -110,6 +110,10 @@ export class TypeOrmOrdersRepository extends OrdersRepository {
             idempotencyKey: order.idempotencyKey,
           }),
         );
+        return manager.findOneOrFail(Order, {
+          where: { id: created.id },
+          relations: { seats: true },
+        });
       });
       return { ok: true, order: saved };
     } catch (error) {

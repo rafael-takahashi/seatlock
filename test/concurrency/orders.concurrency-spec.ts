@@ -1,3 +1,4 @@
+import { Queue } from 'bullmq';
 import {
   ConflictException,
   UnprocessableEntityException,
@@ -7,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { SeatStatus } from '../../src/events/seat.entity';
 import { Hold } from '../../src/holds/hold.entity';
 import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
+import { SendConfirmationData } from '../../src/notifications/confirmation-jobs';
 import { OrdersService } from '../../src/orders/orders.service';
 import { TypeOrmOrdersRepository } from '../../src/orders/typeorm-orders.repository';
 import { User } from '../../src/users/user.entity';
@@ -27,7 +29,9 @@ describe('Orders under concurrency', () => {
 
   beforeAll(async () => {
     dataSource = await connectWarm();
-    orders = new OrdersService(new TypeOrmOrdersRepository(dataSource));
+    orders = new OrdersService(new TypeOrmOrdersRepository(dataSource), {
+      add: jest.fn(),
+    } as unknown as Queue<SendConfirmationData>);
   });
 
   beforeEach(async () => {

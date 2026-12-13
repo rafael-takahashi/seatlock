@@ -6,6 +6,7 @@ import { Hold } from '../../src/holds/hold.entity';
 import { HoldsProcessor } from '../../src/holds/holds.processor';
 import { PessimisticHoldsRepository } from '../../src/holds/pessimistic-holds.repository';
 import { TypeOrmHoldExpiryRepository } from '../../src/holds/typeorm-hold-expiry.repository';
+import { SendConfirmationData } from '../../src/notifications/confirmation-jobs';
 import { OrdersService } from '../../src/orders/orders.service';
 import { TypeOrmOrdersRepository } from '../../src/orders/typeorm-orders.repository';
 import { User } from '../../src/users/user.entity';
@@ -27,7 +28,9 @@ describe('Hold expiry', () => {
   beforeAll(async () => {
     dataSource = await connectWarm();
     expiry = new TypeOrmHoldExpiryRepository(dataSource);
-    orders = new OrdersService(new TypeOrmOrdersRepository(dataSource));
+    orders = new OrdersService(new TypeOrmOrdersRepository(dataSource), {
+      add: jest.fn(),
+    } as unknown as Queue<SendConfirmationData>);
   });
 
   beforeEach(async () => {

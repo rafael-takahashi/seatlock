@@ -1,18 +1,33 @@
+import { InjectQueue } from '@nestjs/bullmq';
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import { PaginationQueryDto } from '../common/pagination/pagination-query.dto';
 import { decodeCursor, Page, toPage } from '../common/pagination/pagination';
+import {
+  SEND_CONFIRMATION,
+  SendConfirmationData,
+  sendConfirmationJobId,
+} from '../notifications/confirmation-jobs';
+import { QUEUES } from '../queue/queues';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { Order } from './order.entity';
 import { OrdersRepository } from './orders.repository';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly orders: OrdersRepository) {}
+  private readonly logger = new Logger(OrdersService.name);
+
+  constructor(
+    private readonly orders: OrdersRepository,
+    @InjectQueue(QUEUES.NOTIFICATIONS)
+    private readonly notifications: Queue<SendConfirmationData>,
+  ) {}
 
   async findMine(
     userId: string,
@@ -45,6 +60,7 @@ export class OrdersService {
       idempotencyKey,
     });
     if (result.ok) {
+      await this.enqueueConfirmation(result.order);
       return result.order;
     }
 
@@ -77,5 +93,20 @@ export class OrdersService {
       );
     }
     return order;
+  }
+
+  private async enqueueConfirmation(order: Order): Promise<void> {
+    try {
+      await this.notifications.add(
+        SEND_CONFIRMATION,
+        { orderId: order.id },
+        { jobId: sendConfirmationJobId(order.id) },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not enqueue confirmation for order ${order.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 }

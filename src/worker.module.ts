@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from './database/database.module';
 import { HoldExpiryModule } from './holds/hold-expiry.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { QueueModule } from './queue/queue.module';
 
 @Module({
@@ -12,6 +13,7 @@ import { QueueModule } from './queue/queue.module';
     QueueModule,
     MaintenanceModule,
     HoldExpiryModule,
+    NotificationsModule,
   ],
 })
 export class WorkerModule {}

@@ -25,6 +25,9 @@ export enum OrderStatus {
 @Entity('orders')
 @Index(['userId', 'createdAt', 'id'])
 @Unique(['userId', 'idempotencyKey'])
+@Index(['createdAt'], {
+  where: '"confirmationSentAt" IS NULL AND "confirmationFailedAt" IS NULL',
+})
 export class Order {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuidv7()' })
   id: string;
@@ -74,4 +77,16 @@ export class Order {
 
   @CreateDateColumn({ type: 'timestamptz', precision: 3 })
   createdAt: Date;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  confirmationSentAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  confirmationFailedAt: Date | null;
+
+  @Column({ type: 'int', default: 0, select: false })
+  confirmationAttempts: number;
+
+  @Column({ type: 'text', nullable: true, select: false })
+  confirmationError: string | null;
 }

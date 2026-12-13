@@ -3,6 +3,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { Queue } from 'bullmq';
+import {
+  SEND_CONFIRMATION,
+  SendConfirmationData,
+} from '../notifications/confirmation-jobs';
 import { decodeCursor, encodeCursor } from '../common/pagination/pagination';
 import { Order } from './order.entity';
 import { OrdersRepository } from './orders.repository';
@@ -10,6 +15,7 @@ import { OrdersService } from './orders.service';
 
 describe('OrdersService', () => {
   let repository: jest.Mocked<OrdersRepository>;
+  let add: jest.Mock;
   let service: OrdersService;
 
   const order = { id: 'order-1', userId: 'ana' } as Order;
@@ -21,7 +27,10 @@ describe('OrdersService', () => {
       findByIdempotencyKey: jest.fn(),
       createFromHold: jest.fn(),
     };
-    service = new OrdersService(repository);
+    add = jest.fn().mockResolvedValue(undefined);
+    service = new OrdersService(repository, {
+      add,
+    } as unknown as Queue<SendConfirmationData>);
   });
 
   describe('findMine', () => {
@@ -102,6 +111,27 @@ describe('OrdersService', () => {
       expect(repository.findByIdempotencyKey.mock.calls).toHaveLength(0);
     });
 
+    it('enqueues one confirmation per new order', async () => {
+      repository.createFromHold.mockResolvedValue({ ok: true, order: created });
+
+      await service.create('ana', dto, key);
+
+      expect(add.mock.calls).toEqual([
+        [
+          SEND_CONFIRMATION,
+          { orderId: 'order-2' },
+          { jobId: 'send-confirmation-order-2' },
+        ],
+      ]);
+    });
+
+    it('still returns the order when the confirmation cannot be enqueued', async () => {
+      repository.createFromHold.mockResolvedValue({ ok: true, order: created });
+      add.mockRejectedValue(new Error('redis down'));
+
+      await expect(service.create('ana', dto, key)).resolves.toBe(created);
+    });
+
     it('returns the existing order when a retry finds the hold converted', async () => {
       repository.createFromHold.mockResolvedValue({
         ok: false,
@@ -114,6 +144,7 @@ describe('OrdersService', () => {
         'ana',
         key,
       ]);
+      expect(add.mock.calls).toHaveLength(0);
     });
 
     it('rejects a reused key for a different hold', async () => {
