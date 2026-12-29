@@ -1,7 +1,6 @@
 # Stories
 
-One entry per milestone: problem → what went wrong → how you fixed it → number.
-Keep each to 3–5 lines. These are your interview answers.
+Short write-ups of the problems hit while building each part: problem, what went wrong, the fix, and the number.
 
 ## M1 — Docker
 
